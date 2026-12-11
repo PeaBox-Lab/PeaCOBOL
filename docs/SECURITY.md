@@ -15,6 +15,13 @@
 \- `--no-audit` is an explicit operator escape hatch and should be disabled by organizational wrappers in regulated environments.
 \- The loopback UI has no user authentication and must not be exposed through port forwarding or a shared bind.
 \- Text and data parsers require additional fuzzing before handling hostile inputs at scale.
+## 1.4.0 compatibility and headless-core controls
+
+- Every module parses under the Python 3.10 grammar (enforced by an automated test), so the declared `requires-python >= 3.10` floor is trustworthy on 3.10, 3.11, and 3.12+.
+- `import peacobol`, the CLI, and the loopback server no longer import Tkinter eagerly; GUI modules load only when a GUI entry point is accessed. Headless/CI use does not pull desktop libraries into the trust surface.
+- `peacobol/auth.py` is legacy and unused by the GUI; it no longer destroys the parent window, and the loopback server token bootstrap remains the only authentication mechanism.
+- Audit head-hash lookup reads only the log tail under the existing inter-process lock; hash-chain semantics are unchanged.
+
 ## 1.3.0 release-evidence and validation controls
 
 - Release-evidence surfaces are aligned across package metadata, runtime version, GUI title, loopback server header, launchers, automated tests, and signed-release identifiers.

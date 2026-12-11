@@ -1,3 +1,28 @@
+# PeaCOBOL 1.4.0 Release Notes
+
+## Release theme
+
+**Compatibility & Headless Core**
+
+This release follows a full codebase audit. The declared Python ≥3.10 support is now real (the loopback server previously used 3.12-only f-string syntax and failed to import on 3.10/3.11), the package core and CLI no longer import Tkinter eagerly so they run headless, `python -m peacobol` dispatches to the CLI, the version has a single source of truth, and audit appends no longer scan the whole log.
+
+## Delivered
+
+- Python 3.10/3.11/3.12 compatibility verified by a grammar-parsing regression test over every module; full suite green on all three versions.
+- Lazy GUI loading (PEP 562): `import peacobol`, `peacobol.cli`, `peacobol.core`, and `peacobol.server` import without Tkinter.
+- `peacobol version` command; `python -m peacobol <command>` CLI dispatch.
+- Single-source versioning via `peacobol/_version.py` with dynamic pyproject metadata.
+- Audit tail reads (constant-time head-hash lookup) and the `auth.py` root-destruction fix.
+- Future roadmap through 2.0 published in `ROADMAP.md`.
+
+## Validation summary
+
+- The full automated test suite passes on Python 3.10, 3.11, and 3.12, including the new 1.4.0 audit-regression tests.
+
+## Boundary
+
+No network connection, no job submission, and no public-key release signing is performed. Signing uses a local environment-held HMAC key.
+
 # PeaCOBOL 1.3.0 Release Notes
 
 ## Release theme

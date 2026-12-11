@@ -13,14 +13,14 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import filedialog, ttk
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
-from .auth import authenticate
 from .i18n import I18N
-from .network import NetworkClient, TaskRunner
+from .network import TaskRunner
 from .theme import ThemeManager, available_font_scales, available_themes
 from .ui_components import ErrorDialog, ResultFrame, StatusLabel
 from .exportui import export_report
+from ._version import __version__ as PACKAGE_VERSION
 
 
 WORKBENCH_KEYS = ("scan", "assure", "diagnose", "impact", "tests",
@@ -268,9 +268,9 @@ class PeaCOBOLGUI:
 
 
 def start_gui(project_root: Optional[Path] = None):
-    """Public entry point for launching the desktop GUI (v1.3.0)."""
+    """Public entry point for launching the desktop GUI."""
     root = tk.Tk()
-    root.title("PeaCOBOL 1.3.0")
+    root.title(f"PeaCOBOL {PACKAGE_VERSION}")
     root.geometry("1100x720")
     app = PeaCOBOLGUI(root, project_root=project_root)
     root.mainloop()

@@ -24,3 +24,25 @@ The supplied implementation was a functional development preview, but its four-t
 \- Local build isolation is not a sandbox. Compilation should run in a constrained worker before processing untrusted projects.
 \- The UI has no authentication because it remains loopback-only. Authentication is required before any shared binding.
 \- No IBM Enterprise COBOL, z/OSMF, Zowe, Db2, CICS, or MQ environment was available in the supplied context, so those integrations were neither implemented nor claimed as validated.
+
+## 1.4.0 update — Compatibility & Headless Core audit
+
+A full re-audit at 1.3.0 (139 tests collected) found the security model intact but the compatibility story broken. All findings below are addressed in 1.4.0, with regression tests in `tests/test_release_140.py`.
+
+| Surface | 1.3.0 finding | Risk | 1.4.0 treatment |
+|---|---|---:|---|
+| Python floor | `server.py` used a 3.12-only f-string (nested double quotes); the package failed to import on 3.10/3.11 despite `requires-python >= 3.10`. | Critical | Checklist HTML precomputed; every module must parse under the 3.10 grammar (test-enforced). Suite green on 3.10/3.11/3.12. |
+| Package imports | `peacobol/__init__.py` and `cli.py` eagerly imported the Tkinter GUI, breaking headless CLI use and pulling desktop libraries into the attack surface. | High | PEP 562 lazy GUI exports; CLI no longer imports `gui` at all. Subprocess test asserts `tkinter` is absent from `sys.modules`. |
+| Module entry point | `python -m peacobol doctor` launched the GUI and ignored argv. | High | `__main__` delegates to the CLI dispatcher when arguments are present; bare invocation still launches the GUI. |
+| Version handling | Version literal duplicated across ~10 files; releases 1.1.1–1.3.0 were bump-only. | Medium | `peacobol/_version.py` is the single source; pyproject metadata is dynamic; GUI/server/project scaffolding read it from there. |
+| Legacy auth | `auth.authenticate()` destroyed the parent root in `finally` and accepted any credentials; it was also imported but never called by the GUI. | Medium | Root is restored (`deiconify`), empty credentials rejected, module documented as legacy/unused; GUI import removed. |
+| Audit performance | `_last_hash` scanned the entire log on every append — O(n) per event, O(n²) over a log's life. | Medium | Tail-only backward block read under the same lock; chain semantics unchanged, blank-line tolerant. |
+| Packaging | Deprecated `license` table (build warning), no pytest config, duplicate/mis-ordered ROADMAP entries. | Low | SPDX license string, keywords/classifiers, `[tool.pytest.ini_options]`; ROADMAP rewritten with a forward plan to 2.0. |
+| SBOM version | `_version()` free-form line scan would mis-read a dynamic-version pyproject. | Low | Quote-anchored parse of the *target* project first; package-version fallback only for PeaCOBOL itself. |
+
+### Still open (see ROADMAP.md)
+
+- Parser depth: free-format COBOL, group-USAGE inheritance, `SYNC` slack, `OCCURS DEPENDING ON`, level 66/88 modeling.
+- No CI workflow, linter, or type checker is configured yet; the suite is the only gate.
+- Signing remains shared-secret HMAC; public-key (SLSA-style) signing is a 1.7 theme.
+- Analyzer remains regex/heuristic based — assurance findings are review signals, not proof.

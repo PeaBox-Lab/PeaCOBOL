@@ -11,6 +11,7 @@ from .copybook import Field, parse_copybook, picture_digits, storage_length, rec
 from .diagnostics import diagnostic_summary, normalize_diagnostics
 from .profiles import BUILTIN_PROFILES, load_profile, resolve_profile_name
 from .rulesintegrity import rules_manifest
+from ._version import __version__ as PACKAGE_VERSION
 CALL_RE = re.compile(r"\bCALL\s+['\"]([^'\"]+)['\"]", re.I)
 COPY_RE = re.compile(r"\bCOPY\s+([A-Z0-9_-]+)", re.I)
 PARA_RE = re.compile(r"^\s*([A-Z0-9-]+)\.\s*$", re.I)
@@ -104,7 +105,7 @@ def create_project(path: Path, name: str) -> dict:
         (path / directory).mkdir(exist_ok=True)
     config = {
         "name": name,
-        "version": "1.3.0",
+        "version": PACKAGE_VERSION,
         "source": ["src"],
         "copybooks": ["copybooks"],
         "default_profile": "development",

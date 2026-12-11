@@ -35,7 +35,7 @@
 ## Delivered: 0.7.0 — Enterprise Integration Foundations
 - Db2 schema compatibility and bind-plan inventory.
 - CICS and MQ resource inventories.
-- Optional Zowe CLI/zOSMF submission behind explicit allow-lists, TLS verification, RBAC, and vault-managed credentials.
+- Offline Zowe/zOSMF submission plans behind explicit allow-lists, TLS verification, RBAC roles, and vault-managed credential references (dry-run only).
 - SBOM, signed attestations, immutable evidence export, and retention policies.
 
 ## Delivered: 0.8.0 — Desktop GUI and Enhanced Security
@@ -46,8 +46,8 @@
 
 ## Delivered: 0.9.0 — Responsive Workbench Execution
 - Background task runner keeps the Tk main loop free during scans.
-- Indeterminate progress bar plus status bar feedback for every workbench.
-- Bilingual UI (English, Spanish, French, German, Chinese) via the i18n layer.
+- Indeterminate progress bar plus status-bar feedback for every workbench.
+- Multilingual UI (English, Spanish, French, German, Chinese) via the i18n layer.
 - Loopback server client (urllib-only, no new dependencies) for optional server mode.
 - Workbench launchers accept required file picks before execution starts.
 - Theme manager with light, dark, and high-contrast palettes and four font scales.
@@ -59,22 +59,59 @@
 - Signed release workflow: `peacobol sign-release` produces an immutable archive plus HMAC-SHA256 envelope; `verify-release` checks signature and archive bytes.
 - Release envelopes require `PEACOBOL_ATTESTATION_KEY` (>= 32 bytes) and reject whitespace-bearing release names.
 
-## Delivered: 1.3.0 — Release Evidence Alignment
-- Release-evidence surfaces aligned across package metadata, runtime version, GUI title, loopback server header, launchers, automated tests, and signed-release identifiers.
-- Release artifacts regenerated for the validated release-evidence foundation.
+## Delivered: 1.1.0 — Validation and Release Evidence
+- Release evidence bundles assemble scan, SBOM, attestation, and export evidence into one hash-chained archive (`peacobol evidence`).
+- Automated release validation gates: version consistency, launcher syntax, and packaging checks before tagging.
+
+## Delivered: 1.1.1 — Release Evidence Patch
+- Version alignment and regenerated release artifacts for the validated release-evidence foundation.
 
 ## Delivered: 1.2.0 — Release Evidence Automation
 - Automated release evidence bundle generation integrated with signed release workflows.
 
-## Delivered: 1.1.1 — Release Evidence Patch
-- Version alignment and regenerated release artifacts.
+## Delivered: 1.3.0 — Release Evidence Alignment
+- Release-evidence surfaces aligned across package metadata, runtime version, GUI, server, launchers, tests, and signed-release identifiers; release artifacts regenerated.
 
-## Delivered: 1.1.0 — Validation and Release Evidence
-- Release evidence bundles assemble scan, SBOM, attestation, and export evidence into one hash-chained archive.
-- Release validation gates now automated: release evidence assembly, version consistency checks, launcher syntax checks, and packaging verification. Remaining gates before tagging 1.1.0 (external, not automatable here): independent security review, representative GnuCOBOL and z/OS estate validation, threat modeling, performance baselines, recovery testing, compatibility matrices, and documented certification evidence.
+## Delivered: 1.4.0 — Compatibility & Headless Core
+- Full codebase audit (see `docs/AUDIT_REPORT.md`, 1.4.0 update). Python 3.10/3.11/3.12 support made real: the 3.12-only f-string in the loopback server is gone and the 3.10 grammar is test-enforced for every module.
+- Lazy GUI loading: `import peacobol` and the CLI no longer require Tkinter; `python -m peacobol <command>` dispatches to the CLI.
+- Single-source version (`peacobol/_version.py`, dynamic pyproject metadata), `peacobol version` command, audit tail reads, and the `auth.py` window-destruction fix.
 
-## Delivered: 1.0.0 — Release Hardening Foundations
-- Rules integrity manifests: every scan and assurance report embeds a reproducible `rules_manifest_hash` of the rule-definition sources.
-- `peacobol rules-manifest` / `rules-verify` CLI commands for CI tamper detection.
-- Signed release workflow: `peacobol sign-release` produces an immutable archive plus HMAC-SHA256 envelope; `verify-release` checks signature and archive bytes.
-- Release envelopes require `PEACOBOL_ATTESTATION_KEY` (>= 32 bytes) and reject whitespace-bearing release names.
+---
+
+## Planned: 1.5.0 — Parser Depth
+The regex-based copybook/source parsers are the main accuracy ceiling found by the audit.
+
+- Free-format COBOL source support (compiler-directive-aware), not only fixed format.
+- Group-level `USAGE` inheritance and `SYNC`/`SYNCHRONIZED` slack-byte layout.
+- `OCCURS DEPENDING ON` (min/max already captured; dependent-object tracking), level 66 `RENAMES`, and level 88 condition-name modeling instead of silently skipping them.
+- IBM Enterprise COBOL dialect fixtures (real-world copybooks/programs) as golden tests, plus a fuzz corpus for the parsers.
+- Copybook resolution through project configuration (`peacobol.json` copybook paths) instead of filename-stem matching.
+
+## Planned: 1.6.0 — Assurance Depth
+- Inter-procedural taint: propagate external-input taint across `PERFORM THRU`, sections, and called programs using the existing call/control graphs.
+- More precise conditional-scope tracking (nested `IF`/`EVALUATE`) to cut assurance false positives.
+- SARIF fidelity improvements (partial fingerprints, suppressions) and baseline/diff mode for findings (`assure --baseline`).
+- Performance: incremental scans with a content-hash cache so large estates re-analyze in seconds, not minutes.
+
+## Planned: 1.7.0 — Enterprise Evidence & Signing
+- Public-key release signing as an alternative to shared-secret HMAC (e.g. Ed25519 via a vetted stdlib-compatible approach, behind an explicit dependency decision), with key-ID-bearing envelopes.
+- SLSA-style provenance statements for `sign-release` outputs; SBOM validation against the CycloneDX schema.
+- Representative GnuCOBOL and z/OS estate validation corpus; documented compatibility matrix (compilers × encodings × dialects).
+- `submission-plan` hardening: expiry timestamps and approval signatures on plans.
+
+## Planned: 1.8.0 — CI & Quality Gates
+- GitHub Actions matrix: Python 3.10–3.13 on Windows/Linux, test + build + `twine check` on every push.
+- Lint and type gates (ruff, mypy) with a checked-in baseline; coverage reporting with a floor for core modules.
+- Parser fuzzing job (the audit's noted gap) wired into scheduled CI.
+- Release automation: build artifacts and checksums published with each GitHub release.
+
+## Planned: 2.0.0 — Platform
+- Sandboxed build worker for `peacobol build` (no longer an unsandboxed local process).
+- Optional authenticated shared deployment (the loopback UI remains the default; anything beyond loopback requires real authentication, TLS, and RBAC).
+- LSP server for COBOL copybooks/programs reusing the scan/assurance engines.
+- Plugin API for custom rules and knowledge catalogs, with the rules-integrity manifest extended to cover plugin rules.
+- Signed, remotely anchored audit log option for regulated environments.
+
+## Standing gates before any regulated-production claim
+Independent security review, threat modeling, performance baselines, recovery testing, and sector-specific certification evidence remain external prerequisites, unchanged since 1.0.0. PeaCOBOL's findings are deterministic review signals, not guarantees of correctness or exploitability.

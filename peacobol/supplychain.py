@@ -5,6 +5,7 @@ import gzip
 import hmac
 import json
 import os
+import re
 import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,11 +41,24 @@ def sbom(root: Path) -> dict[str, Any]:
 
 
 def _version(pyproject: Path) -> str:
+    """Report the target project's version.
+
+    PeaCOBOL's own pyproject declares a dynamic version, so when the
+    target is this project the version is read from the package's
+    single source of truth instead.
+    """
     if not pyproject.exists():
         return "unknown"
-    for line in pyproject.read_text(encoding="utf-8").splitlines():
-        if line.strip().startswith("version") and "=" in line:
-            return line.split("=", 1)[1].strip().strip('"')
+    text = pyproject.read_text(encoding="utf-8")
+    match = re.search(r'^\s*version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if match:
+        return match.group(1)
+    if 'name = "peacobol"' in text:
+        try:
+            from ._version import __version__ as package_version
+            return package_version
+        except Exception:
+            pass
     return "unknown"
 
 

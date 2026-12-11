@@ -2,6 +2,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import sys
 from pathlib import Path
 from typing import Any
@@ -19,11 +20,11 @@ from .policy import evaluate_policy
 from .profiles import list_profiles, load_profile, resolve_profile_name
 from .records import convert_records, decode_record, hex_view
 from .rulesintegrity import rules_manifest, verify_rules_manifest
+from ._version import __version__ as PACKAGE_VERSION
 from .sarif import to_sarif
 from .spool import read_spool
 from .supplychain import attest, immutable_export, retention_plan, sbom, sign_release, verify_attestation, verify_release
 from .testworkbench import cobol_check_stub, compare_golden, generate_cases
-from .gui import start_gui
 def _atomic_write(path: Path, data: str) -> None:
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,6 +58,7 @@ def parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     x = sub.add_parser("init", help="Create a project workspace"); x.add_argument("path"); x.add_argument("--name")
     sub.add_parser("doctor", help="Check local tool readiness")
+    sub.add_parser("version", help="Print the PeaCOBOL package version")
     x = sub.add_parser("scan", help="Analyze COBOL source"); x.add_argument("path", nargs="?", default="."); x.add_argument("-o", "--output")
     x = sub.add_parser("copybook", help="Inspect copybook layout"); x.add_argument("file"); x.add_argument("-o", "--output")
     x = sub.add_parser("decode", help="Decode one fixed-length record"); x.add_argument("copybook"); x.add_argument("file"); x.add_argument("--project", default="."); x.add_argument("--encoding"); _add_profile(x); x.add_argument("-o", "--output")
@@ -100,6 +102,8 @@ def dispatch(args: argparse.Namespace) -> Any:
         return create_project(Path(args.path), args.name or Path(args.path).name)
     if args.cmd == "doctor":
         return doctor()
+    if args.cmd == "version":
+        return {"schema": "peacobol-version-1", "version": PACKAGE_VERSION, "python": platform.python_version()}
     if args.cmd == "scan":
         return scan_project(Path(args.path))
     if args.cmd == "copybook":

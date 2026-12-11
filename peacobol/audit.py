@@ -54,14 +54,23 @@ def _last_hash(path: Path) -> str:
     _reject_symlink_components(path)
     if not path.exists() or path.stat().st_size == 0:
         return GENESIS
-    last = ""
-    with _open_text(path, os.O_RDONLY) as handle:
-        for line in handle:
-            if line.strip():
-                last = line
-    if not last:
-        return GENESIS
-    return json.loads(last)["event_hash"]
+    descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(descriptor, "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        remaining = handle.tell()
+        buffer = b""
+        while remaining > 0:
+            step = min(8192, remaining)
+            remaining -= step
+            handle.seek(remaining)
+            buffer = handle.read(step) + buffer
+            lines = buffer.decode("utf-8", errors="replace").splitlines()
+            for index in range(len(lines) - 1, -1, -1):
+                if index == 0 and remaining > 0:
+                    break
+                if lines[index].strip():
+                    return json.loads(lines[index])["event_hash"]
+    return GENESIS
 def append_event(path: Path, action: str, subject: str, outcome: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
     path = _absolute(path)
     _reject_symlink_components(path.parent)

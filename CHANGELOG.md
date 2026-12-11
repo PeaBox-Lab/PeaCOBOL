@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.4.0 — Compatibility & Headless Core
+
+### Added
+
+- `peacobol version` command printing the package version and Python version as JSON.
+- `python -m peacobol <command>` now dispatches to the CLI (no arguments still launches the GUI).
+- `peacobol/_version.py` as the single source of truth for the package version; `pyproject.toml` reads it dynamically.
+- Audit-regression test suite (`tests/test_release_140.py`): Python 3.10 grammar for every module, Tkinter-free imports, module dispatch, single-source version, audit tail reads.
+
+### Changed
+
+- GUI exports (`PeaCOBOLGUI`, `start_gui`, `WORKBENCH_KEYS`) load lazily, so `import peacobol` and the CLI work on headless systems without Tkinter.
+- Removed the unused Tkinter-pulling `start_gui` import from the CLI and the unused `authenticate`/`NetworkClient` imports from the GUI.
+- Audit `_last_hash` reads only the tail of the log instead of scanning the entire file on every append (append cost no longer grows linearly with log size).
+- `license` metadata uses the SPDX string form; package keywords/classifiers and pytest configuration added.
+
+### Fixed
+
+- **Python 3.10/3.11 compatibility:** the loopback server used a Python 3.12-only f-string (nested double quotes), so it failed to import despite `requires-python = ">=3.10"`. The checklist rendering now precomputes its HTML, and the full test suite passes on 3.10, 3.11, and 3.12.
+- `auth.authenticate()` destroyed the parent GUI root in its `finally` block; it now restores the window and rejects empty credentials. The function is legacy/unused — real authentication is the server token bootstrap.
+- SBOM version detection no longer breaks on dynamic-version pyprojects; it reports the target project's version and falls back to the package version only for PeaCOBOL itself.
+
+### Changed
+
+- Version advanced from 1.3.0 to 1.4.0.
+
 ## 1.3.0 — Release Evidence Alignment
 
 ### Changed
