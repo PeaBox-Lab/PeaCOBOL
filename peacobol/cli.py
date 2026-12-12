@@ -10,7 +10,7 @@ from .assurance import analyze_assurance, apply_baseline, finding_fingerprint
 from .audit import append_event, verify_log
 from .copybook import parse_copybook, record_length
 from .coverage import import_coverage
-from .enterprise import db2_compatibility, resource_inventory, submission_plan
+from .enterprise import db2_compatibility, resource_inventory, submission_plan, verify_submission_plan
 from .impact import compare_copybooks
 from .core import build, create_project, doctor, evidence, scan_project
 from .investigation import diagnose, failure_bundle
@@ -23,7 +23,7 @@ from .rulesintegrity import rules_manifest, verify_rules_manifest
 from ._version import __version__ as PACKAGE_VERSION
 from .sarif import to_sarif
 from .spool import read_spool
-from .supplychain import attest, immutable_export, retention_plan, sbom, sign_release, verify_attestation, verify_release
+from .supplychain import attest, generate_signing_keypair, immutable_export, retention_plan, sbom, sign_release, sign_release_ed25519, validate_sbom, verify_attestation, verify_release
 from .testworkbench import cobol_check_stub, compare_golden, generate_cases
 def _atomic_write(path: Path, data: str) -> None:
     path = path.resolve()
@@ -80,15 +80,18 @@ def parser() -> argparse.ArgumentParser:
     x = sub.add_parser("coverage", help="Import normalized JSON line coverage"); x.add_argument("file"); x.add_argument("--evidence-manifest"); x.add_argument("--project"); x.add_argument("--minimum", type=float); x.add_argument("-o", "--output")
     x = sub.add_parser("db2-check", help="Compare copybook fields with DB2 DDL columns"); x.add_argument("copybook"); x.add_argument("ddl"); x.add_argument("--fail-on-incompatible", action="store_true"); x.add_argument("-o", "--output")
     x = sub.add_parser("resources", help="Inventory DB2, CICS and MQ references"); x.add_argument("path", nargs="?", default="."); x.add_argument("-o", "--output")
-    x = sub.add_parser("submission-plan", help="Validate an offline Zowe or zOSMF submission plan"); x.add_argument("path", nargs="?", default="."); x.add_argument("jcl"); x.add_argument("--system", required=True); x.add_argument("--allowlist", required=True); x.add_argument("--role", required=True); x.add_argument("--credential-reference", required=True); x.add_argument("-o", "--output")
+    x = sub.add_parser("submission-plan", help="Validate an offline Zowe or zOSMF submission plan"); x.add_argument("path", nargs="?", default="."); x.add_argument("jcl"); x.add_argument("--system", required=True); x.add_argument("--allowlist", required=True); x.add_argument("--role", required=True); x.add_argument("--credential-reference", required=True); x.add_argument("--expires-days", type=int, default=7); x.add_argument("--sign", action="store_true"); x.add_argument("-o", "--output")
     x = sub.add_parser("sbom", help="Create an offline CycloneDX-style software inventory"); x.add_argument("path", nargs="?", default="."); x.add_argument("-o", "--output")
     x = sub.add_parser("attest", help="Create a local in-toto-style attestation"); x.add_argument("file"); x.add_argument("--verify", action="store_true"); x.add_argument("-o", "--output")
     x = sub.add_parser("immutable-export", help="Create a content-addressed evidence archive"); x.add_argument("files", nargs="+"); x.add_argument("-o", "--output", required=True)
     x = sub.add_parser("retention-plan", help="Create a dry-run retention plan"); x.add_argument("directory"); x.add_argument("--days", type=int, required=True); x.add_argument("-o", "--output")
     x = sub.add_parser("rules-manifest", help="Emit the rule-definition integrity manifest"); x.add_argument("-o", "--output")
     x = sub.add_parser("rules-verify", help="Verify a report's embedded rules manifest"); x.add_argument("report"); x.add_argument("-o", "--output")
-    x = sub.add_parser("sign-release", help="Create an HMAC-signed immutable release archive"); x.add_argument("files", nargs="+"); x.add_argument("--release-name", required=True); x.add_argument("-o", "--output", required=True)
+    x = sub.add_parser("sign-release", help="Create an HMAC-signed immutable release archive"); x.add_argument("files", nargs="+"); x.add_argument("--release-name", required=True); x.add_argument("--ed25519", action="store_true"); x.add_argument("-o", "--output", required=True)
     x = sub.add_parser("verify-release", help="Verify a signed release against its archive"); x.add_argument("envelope"); x.add_argument("archive"); x.add_argument("-o", "--output")
+    x = sub.add_parser("keygen", help="Generate an Ed25519 signing keypair (PEM files)"); x.add_argument("--private-out", required=True); x.add_argument("--public-out", required=True)
+    x = sub.add_parser("sbom-verify", help="Validate a CycloneDX SBOM document"); x.add_argument("file"); x.add_argument("-o", "--output")
+    x = sub.add_parser("verify-plan", help="Verify an approved submission plan"); x.add_argument("file"); x.add_argument("-o", "--output")
     return p
 def _select_profile(args: argparse.Namespace, root: Path, fallback: str) -> str:
     selected = resolve_profile_name(root, args.profile, fallback)
@@ -206,7 +209,7 @@ def dispatch(args: argparse.Namespace) -> Any:
     if args.cmd == "resources":
         return resource_inventory(Path(args.path))
     if args.cmd == "submission-plan":
-        return submission_plan(Path(args.path), Path(args.jcl), args.system, Path(args.allowlist), args.role, args.credential_reference)
+        return submission_plan(Path(args.path), Path(args.jcl), args.system, Path(args.allowlist), args.role, args.credential_reference, expires_days=args.expires_days, sign=args.sign)
     if args.cmd == "sbom":
         return sbom(Path(args.path))
     if args.cmd == "attest":
@@ -226,20 +229,35 @@ def dispatch(args: argparse.Namespace) -> Any:
         result["ok"] = result["ok"] and bool(report.get("ok", True))
         return result
     if args.cmd == "sign-release":
-        return sign_release([Path(value) for value in args.files], Path(args.output), args.release_name)
+        signer = sign_release_ed25519 if getattr(args, "ed25519", False) else sign_release
+        return signer([Path(value) for value in args.files], Path(args.output), args.release_name)
     if args.cmd == "verify-release":
         envelope = json.loads(Path(args.envelope).read_text(encoding="utf-8"))
         result = verify_release(envelope, Path(args.archive))
         return result if result["ok"] else (_ for _ in ()).throw(ValueError(result.get("error", "release verification failed")))
+    if args.cmd == "keygen":
+        targets = [Path(args.private_out), Path(args.public_out)]
+        if any(target.exists() for target in targets):
+            raise ValueError("Refusing to overwrite an existing key file")
+        private_pem, public_pem, key_id = generate_signing_keypair()
+        for target, data in ((targets[0], private_pem), (targets[1], public_pem)):
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(data)
+        return {"ok": True, "algorithm": "Ed25519", "key_id": key_id, "private_out": args.private_out, "public_out": args.public_out}
+    if args.cmd == "sbom-verify":
+        return validate_sbom(json.loads(Path(args.file).read_text(encoding="utf-8")))
+    if args.cmd == "verify-plan":
+        return verify_submission_plan(json.loads(Path(args.file).read_text(encoding="utf-8")))
     raise ValueError(f"Unknown command: {args.cmd}")
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     output = getattr(args, "output", None)
     try:
         result = dispatch(args)
-        if args.cmd not in ("convert", "jcl", "immutable-export"):
+        if args.cmd not in ("convert", "jcl", "immutable-export", "sign-release"):
             emit(result, output)
-        elif args.cmd == "immutable-export":
+        elif args.cmd in ("immutable-export", "sign-release"):
             emit(result)
         if not args.no_audit:
             append_event(_audit_path(args), args.cmd, str(_subject(args)), "success", {"output": output, "ok": result.get("ok") if isinstance(result, dict) else None, "profile": getattr(args, "profile", None)})
@@ -247,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "assure" and args.format == "sarif":
             gate_ok = result["runs"][0].get("properties", {}).get("gate", {}).get("ok", True)
         verification_command = args.cmd == "attest" and getattr(args, "verify", False)
-        return 3 if (args.cmd in ("gate", "assure", "impact", "golden", "coverage", "db2-check") or verification_command) and not gate_ok else 0
+        return 3 if (args.cmd in ("gate", "assure", "impact", "golden", "coverage", "db2-check", "sbom-verify", "verify-plan") or verification_command) and not gate_ok else 0
     except Exception as exc:
         if not args.no_audit:
             try:

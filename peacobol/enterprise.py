@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import os
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -118,7 +121,50 @@ def resource_inventory(root: Path) -> dict[str, Any]:
     return payload
 
 
-def submission_plan(root: Path, jcl: Path, system: str, allowlist: Path, role: str, credential_reference: str) -> dict[str, Any]:
+def _plan_canonical(plan: dict[str, Any]) -> bytes:
+    return json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+def _plan_key() -> str:
+    key = os.environ.get("PEACOBOL_ATTESTATION_KEY")
+    if not key or len(key.encode("utf-8")) < 32:
+        raise ValueError("PEACOBOL_ATTESTATION_KEY must contain at least 32 bytes to approve a submission plan")
+    return key
+
+def _plan_key_id(key: str) -> str:
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+
+def _sign_plan(payload: dict[str, Any]) -> dict[str, Any]:
+    key = _plan_key()
+    signature = hmac.new(key.encode("utf-8"), _plan_canonical(payload), hashlib.sha256).hexdigest()
+    return {"algorithm": "HMAC-SHA256", "key_id": _plan_key_id(key), "signature": signature}
+
+def verify_submission_plan(plan: Any) -> dict[str, Any]:
+    """Verify an approval signature and plan hash on a submission plan."""
+    if not isinstance(plan, dict):
+        return {"ok": False, "signed": False, "error": "Submission plan must be a JSON object"}
+    approval = plan.get("approval")
+    if not isinstance(approval, dict) or not approval.get("signature"):
+        return {"ok": False, "signed": False, "error": "Submission plan is unsigned"}
+    if approval.get("algorithm") != "HMAC-SHA256":
+        return {"ok": False, "signed": True, "error": "Unsupported approval algorithm"}
+    try:
+        key = _plan_key()
+    except ValueError as exc:
+        return {"ok": False, "signed": True, "error": str(exc)}
+    if approval.get("key_id") != _plan_key_id(key):
+        return {"ok": False, "signed": True, "error": "Approval key_id does not match the verification key"}
+    signed_content = {name: value for name, value in plan.items() if name not in ("approval", "plan_hash")}
+    expected = hmac.new(key.encode("utf-8"), _plan_canonical(signed_content), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(str(approval["signature"]), expected):
+        return {"ok": False, "signed": True, "error": "Approval signature does not verify"}
+    if "plan_hash" in plan:
+        unsigned = {name: value for name, value in plan.items() if name != "plan_hash"}
+        if plan.get("plan_hash") != hashlib.sha256(_plan_canonical(unsigned)).hexdigest():
+            return {"ok": False, "signed": True, "error": "plan_hash does not match the plan content"}
+    return {"ok": True, "signed": True, "algorithm": "HMAC-SHA256", "system": plan.get("system"), "expires_at": plan.get("expires_at")}
+
+
+def submission_plan(root: Path, jcl: Path, system: str, allowlist: Path, role: str, credential_reference: str, expires_days: int = 7, sign: bool = False, now: datetime | None = None) -> dict[str, Any]:
     root = root.resolve(); jcl = jcl.resolve(); allowlist = allowlist.resolve()
     if jcl.is_symlink() or not jcl.is_file():
         raise FileNotFoundError("JCL file was not found")
@@ -140,6 +186,10 @@ def submission_plan(root: Path, jcl: Path, system: str, allowlist: Path, role: s
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise ValueError("Target URL must be HTTPS without credentials, query, or fragment")
     url = parsed.geturl()
+    if isinstance(expires_days, bool) or not isinstance(expires_days, int) or not 1 <= expires_days <= 365:
+        raise ValueError("Plan expiry must be between 1 and 365 days")
+    current = now or datetime.now(timezone.utc)
+    expires_at = current + timedelta(days=expires_days)
     payload = {
         "schema": "peacobol-submission-plan-1",
         "mode": "dry-run-only",
@@ -148,8 +198,11 @@ def submission_plan(root: Path, jcl: Path, system: str, allowlist: Path, role: s
         "role": role,
         "credential_reference": credential_reference,
         "tls_verify": True,
+        "expires_at": expires_at.isoformat(),
         "jcl": {"file": jcl.name, "sha256": hashlib.sha256(jcl.read_bytes()).hexdigest(), "bytes": jcl.stat().st_size},
         "notice": "PeaCOBOL generated a validated plan only; no network request or job submission was performed.",
     }
+    if sign:
+        payload["approval"] = _sign_plan(payload)
     payload["plan_hash"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
     return payload

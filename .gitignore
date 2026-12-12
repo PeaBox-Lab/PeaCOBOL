@@ -7,3 +7,6 @@ dist/
 __pycache__/
 *.py[cod]
 *.pyc
+
+# Local runtime state (audit logs, scan cache, lock files)
+.peacobol/

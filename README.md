@@ -1,6 +1,6 @@
-# PeaCOBOL 1.6.0
+# PeaCOBOL 1.7.0
 
-PeaCOBOL is a local-first COBOL data, development, diagnostics, assurance, testing, and enterprise-inventory toolkit. Version 1.6.0 is the **Assurance Depth** release: inter-procedural taint across PERFORM THRU ranges and CALL boundaries, findings baselines (`assure --baseline`), SARIF fingerprints, and incremental content-hash scan caching.
+PeaCOBOL is a local-first COBOL data, development, diagnostics, assurance, testing, and enterprise-inventory toolkit. Version 1.7.0 is the **Enterprise Evidence & Signing** release: optional Ed25519 public-key release signing (`peacobol[signing]` extra), SLSA-style provenance, `sbom-verify` CycloneDX validation, and expiring approval-signed submission plans.
 
 ## Easy start
 
@@ -83,18 +83,20 @@ The allow-list format is:
 }
 ```
 
-PeaCOBOL 1.6.0 only creates a **dry-run plan**. It does not perform a network request or submit a job.
+PeaCOBOL 1.7.0 only creates a **dry-run plan**. It does not perform a network request or submit a job. Plans expire (`--expires-days`, default 7) and can be approval-signed (`--sign`, verified with `verify-plan`).
 
 Create supply-chain evidence:
 
 ```bash
 peacobol sbom . -o sbom.json
-peacobol attest PeaCOBOL-1.6.0.zip -o attestation.json
+peacobol attest PeaCOBOL-1.7.0.zip -o attestation.json
 peacobol immutable-export reports/evidence.json sbom.json attestation.json -o evidence.tar.gz
 peacobol retention-plan reports --days 90 -o retention-plan.json
 ```
 
 For a keyed local attestation, set `PEACOBOL_ATTESTATION_KEY` to a secret of at least 32 bytes. The key is read from the environment and is never written to output.
+
+For public-key signing, install the optional extra (`pip install "peacobol[signing]"`), generate a keypair with `peacobol keygen --private-out signing.pem --public-out verify.pem`, set `PEACOBOL_SIGNING_PRIVATE_KEY_FILE` / `PEACOBOL_SIGNING_PUBLIC_KEY_FILE`, and sign with `peacobol sign-release <files> --release-name PeaCOBOL-1.7.0 --ed25519 -o release.tar.gz`. Signed statements carry SLSA-style provenance, and `peacobol sbom-verify sbom.json` validates CycloneDX output. See `docs/COMPATIBILITY.md` for the validated-platform matrix.
 
 ## GUI
 

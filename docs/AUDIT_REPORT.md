@@ -44,7 +44,7 @@ A full re-audit at 1.3.0 (139 tests collected) found the security model intact b
 
 - Parser depth: free-format COBOL, group-USAGE inheritance, `SYNC` slack, `OCCURS DEPENDING ON`, level 66/88 modeling.
 - No CI workflow, linter, or type checker is configured yet; the suite is the only gate.
-- Signing remains shared-secret HMAC; public-key (SLSA-style) signing is a 1.7 theme.
+- Signing remains shared-secret HMAC; public-key (SLSA-style) signing is a 1.7 theme. **Addressed in 1.7.0**: Ed25519 via the optional `peacobol[signing]` extra with key-id pinning, SLSA-style provenance predicates, plus the CLI `sign-release` archive-overwrite fix found while adding signing tests.
 - Analyzer remains regex/heuristic based — assurance findings are review signals, not proof.
 
 ### 1.5.0 follow-up

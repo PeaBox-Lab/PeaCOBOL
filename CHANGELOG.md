@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.7.0 — Enterprise Evidence & Signing
+
+### Added
+
+- Public-key release signing: `peacobol sign-release --ed25519` signs with Ed25519 (optional `peacobol[signing]` extra, `cryptography`); envelopes carry a `key_id` pinned to the public key and `verify-release` dispatches by `signature_algorithm`. `peacobol keygen` generates PKCS8/SPKI PEM keypairs (0600, exclusive-create, refuses overwrite, never prints key material). Keys come from `PEACOBOL_SIGNING_PRIVATE_KEY(_FILE)` / `PEACOBOL_SIGNING_PUBLIC_KEY(_FILE)`.
+- SLSA-style provenance: release and attestation statements now carry `buildDefinition` (with resolved evidence dependencies) and `runDetails` (builder + deterministic invocation id), alongside the legacy predicate keys.
+- `peacobol sbom-verify <file>` validates CycloneDX 1.4–1.6 documents (shape, hash formats, `bom_hash` recomputation); invalid documents exit 3.
+- Submission-plan hardening: plans expire (`--expires-days`, default 7, bounds 1–365, `expires_at` in the hashed payload) and can carry an HMAC approval signature (`--sign`, key-id pinned); `peacobol verify-plan <file>` verifies approval + plan hash (exit 3 on failure).
+- Estate validation corpus (`examples/estate/`) exercised end-to-end by the test suite, and `docs/COMPATIBILITY.md` documenting validated vs. unvalidated platforms/compilers.
+
+### Fixed
+
+- CLI `sign-release` no longer overwrites the freshly created archive with the envelope JSON (`emit` now prints the envelope to stdout, like `immutable-export`).
+
+### Changed
+
+- SBOM serial numbers are content-sensitive (derived from project name + file hashes) instead of name-only.
+- Version advanced from 1.6.0 to 1.7.0.
+
 ## 1.6.0 — Assurance Depth
 
 ### Added

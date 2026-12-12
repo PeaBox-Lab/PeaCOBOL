@@ -1,0 +1,7 @@
+       01 CUSTOMER-REC.
+           05 CUSTOMER-ID PIC 9(6) COMP-3.
+           05 CUSTOMER-NAME PIC X(20).
+           05 BALANCE PIC 9(7)V99 COMP-3.
+           05 STATUS-CODE PIC 9(2).
+               88 ACTIVE-CUSTOMER VALUE 01.
+               88 CLOSED-CUSTOMER VALUE 99.

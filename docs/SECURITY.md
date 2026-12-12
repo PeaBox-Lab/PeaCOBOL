@@ -15,6 +15,14 @@
 \- `--no-audit` is an explicit operator escape hatch and should be disabled by organizational wrappers in regulated environments.
 \- The loopback UI has no user authentication and must not be exposed through port forwarding or a shared bind.
 \- Text and data parsers require additional fuzzing before handling hostile inputs at scale.
+## 1.7.0 enterprise evidence and signing controls
+
+- Ed25519 signing is provided by the optional `cryptography` extra (`peacobol[signing]`), imported lazily; no hand-rolled cryptography. Private keys are read from `PEACOBOL_SIGNING_PRIVATE_KEY(_FILE)`, generated key files are created `0600` with exclusive-create and are never printed; envelopes pin the public key id (SHA-256 of SPKI DER) and verification fails closed on mismatch.
+- Signed statements carry SLSA-style provenance (`buildDefinition` resolved dependencies + `runDetails` with deterministic invocation id) under the legacy predicate keys, so existing HMAC envelopes remain verifiable by algorithm dispatch in `verify_release`.
+- `sbom-verify` validates CycloneDX shape and recomputes `bom_hash`; SBOM serials are content-sensitive.
+- Submission plans carry `expires_at` (1–365 days) inside the hashed payload and may carry an HMAC approval signature with key-id pinning; `verify-plan` checks signature and plan hash. Approval keys are the existing environment-held attestation key — shared-secret provenance, not personal identity.
+- The estate corpus (`examples/estate/`) is test data only; `docs/COMPATIBILITY.md` distinguishes validated surfaces from implemented-but-unvalidated ones (notably live GnuCOBOL compilation and z/OS).
+
 ## 1.6.0 assurance-depth controls
 
 - Inter-procedural taint seeds callees only through resolved CALL targets with caller-side taint snapshots; unresolved/dynamic targets propagate nothing automatically (they remain PC401/PC503 signals in the caller).

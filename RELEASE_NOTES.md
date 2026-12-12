@@ -1,3 +1,28 @@
+# PeaCOBOL 1.7.0 Release Notes
+
+## Release theme
+
+**Enterprise Evidence & Signing**
+
+This release adds public-key Ed25519 release signing as an optional-extra alternative to shared-secret HMAC, SLSA-style provenance in release/attestation statements, CycloneDX SBOM validation, expiring and approval-signed submission plans, and a validated estate corpus with a documented compatibility matrix.
+
+## Delivered
+
+- Ed25519 signing (`sign-release --ed25519`, `keygen`, key-id-pinned envelopes) via the optional `peacobol[signing]` extra; HMAC signing unchanged.
+- SLSA-style `buildDefinition`/`runDetails` provenance with resolved dependencies in signed statements.
+- `sbom-verify` CycloneDX validation command; content-sensitive SBOM serials.
+- Submission plans with `expires_at` and optional HMAC approval signatures; `verify-plan` command.
+- `examples/estate/` validation corpus and `docs/COMPATIBILITY.md`.
+- Fixed CLI `sign-release` archive overwrite bug.
+
+## Validation summary
+
+- The full automated test suite passes on Python 3.10, 3.11, and 3.12, including the new 1.7.0 evidence/signing tests and the estate-corpus pipeline test.
+
+## Boundary
+
+No network connection and no job submission is performed. Ed25519 signing is local (env/file-held keys); HMAC remains shared-secret integrity unless the signing extra is installed. z/OS, Db2, CICS, and MQ remain static-analysis only — see `docs/COMPATIBILITY.md` for what is and is not validated.
+
 # PeaCOBOL 1.6.0 Release Notes
 
 ## Release theme

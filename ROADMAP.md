@@ -92,13 +92,15 @@
 - SARIF fidelity: `partialFingerprints.peacobolFindingSha256` per result, stable across runs.
 - Incremental scans: persistent content-hash cache (`.peacobol/scan-cache.json`) keyed by file SHA-256 and rules-manifest hash; corrupt/symlinked caches ignored, reports byte-identical.
 
----
+## Delivered: 1.7.0 — Enterprise Evidence & Signing
+- Public-key Ed25519 release signing via the optional `peacobol[signing]` extra (`sign-release --ed25519`, `keygen`, key-id-pinned envelopes); HMAC signing remains the stdlib default.
+- SLSA-style provenance (`buildDefinition`/`runDetails` with resolved dependencies) in release and attestation statements.
+- CycloneDX validation (`sbom-verify`) and content-sensitive SBOM serials.
+- Estate validation corpus (`examples/estate/`) + documented compatibility matrix (`docs/COMPATIBILITY.md`) stating plainly what is validated vs. not (no live z/OS/GnuCOBOL compilation yet).
+- `submission-plan` hardening: expiry timestamps and optional HMAC approval signatures (`verify-plan`).
+- Fixed CLI `sign-release` overwriting its archive with the envelope JSON.
 
-## Planned: 1.7.0 — Enterprise Evidence & Signing
-- Public-key release signing as an alternative to shared-secret HMAC (e.g. Ed25519 via a vetted stdlib-compatible approach, behind an explicit dependency decision), with key-ID-bearing envelopes.
-- SLSA-style provenance statements for `sign-release` outputs; SBOM validation against the CycloneDX schema.
-- Representative GnuCOBOL and z/OS estate validation corpus; documented compatibility matrix (compilers × encodings × dialects).
-- `submission-plan` hardening: expiry timestamps and approval signatures on plans.
+---
 
 ## Planned: 1.8.0 — CI & Quality Gates
 - GitHub Actions matrix: Python 3.10–3.13 on Windows/Linux, test + build + `twine check` on every push.

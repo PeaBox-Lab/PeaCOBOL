@@ -19,6 +19,8 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Quality Assurance",
 ]
+[project.optional-dependencies]
+signing = ["cryptography>=42.0"]
 [tool.setuptools.dynamic]
 version = {attr = "peacobol._version.__version__"}
 [tool.pytest.ini_options]
