@@ -46,3 +46,7 @@ A full re-audit at 1.3.0 (139 tests collected) found the security model intact b
 - No CI workflow, linter, or type checker is configured yet; the suite is the only gate.
 - Signing remains shared-secret HMAC; public-key (SLSA-style) signing is a 1.7 theme.
 - Analyzer remains regex/heuristic based — assurance findings are review signals, not proof.
+
+### 1.5.0 follow-up
+
+The parser-depth items above are addressed in 1.5.0: group USAGE inheritance, SYNC slack alignment, OCCURS DEPENDING ON capture, level 66 RENAMES spans, level 88 condition names, free-format copybook input, and config-driven copybook resolution (with regression tests in `tests/test_release_150.py`). IBM dialect golden fixtures and a fuzz corpus remain open (tracked under 1.6–1.8 in `ROADMAP.md`).

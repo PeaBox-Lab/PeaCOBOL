@@ -77,16 +77,14 @@
 - Lazy GUI loading: `import peacobol` and the CLI no longer require Tkinter; `python -m peacobol <command>` dispatches to the CLI.
 - Single-source version (`peacobol/_version.py`, dynamic pyproject metadata), `peacobol version` command, audit tail reads, and the `auth.py` window-destruction fix.
 
+## Delivered: 1.5.0 — Parser Depth
+- Group-level `USAGE` inheritance and `SYNC`/`SYNCHRONIZED` slack-byte layout in copybooks.
+- `OCCURS DEPENDING ON` dependent-object capture; level 66 `RENAMES` overlay spans; level 88 condition names with VALUE lists modeled instead of skipped.
+- Free-format copybooks: `>>` compiler directives, `*>` floating comments, free continuation lines, declarations before column 8.
+- Copybook resolution through project configuration (`peacobol.json` "copybooks" directories, sanitized beneath-root/non-symlink) for assurance layouts and graphs, with project-wide fallback.
+- Still open from this theme: IBM Enterprise COBOL dialect golden fixtures and a parser fuzz corpus (carried into 1.6–1.8).
+
 ---
-
-## Planned: 1.5.0 — Parser Depth
-The regex-based copybook/source parsers are the main accuracy ceiling found by the audit.
-
-- Free-format COBOL source support (compiler-directive-aware), not only fixed format.
-- Group-level `USAGE` inheritance and `SYNC`/`SYNCHRONIZED` slack-byte layout.
-- `OCCURS DEPENDING ON` (min/max already captured; dependent-object tracking), level 66 `RENAMES`, and level 88 condition-name modeling instead of silently skipping them.
-- IBM Enterprise COBOL dialect fixtures (real-world copybooks/programs) as golden tests, plus a fuzz corpus for the parsers.
-- Copybook resolution through project configuration (`peacobol.json` copybook paths) instead of filename-stem matching.
 
 ## Planned: 1.6.0 — Assurance Depth
 - Inter-procedural taint: propagate external-input taint across `PERFORM THRU`, sections, and called programs using the existing call/control graphs.

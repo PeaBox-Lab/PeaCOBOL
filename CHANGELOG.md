@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.0 — Parser Depth
+
+### Added
+
+- Group-level USAGE inheritance: elementary items without their own USAGE clause take the nearest ancestor's usage, so storage layout matches COBOL semantics for packed/binary groups.
+- `SYNC` / `SYNCHRONIZED` (LEFT/RIGHT) slack-byte alignment in copybook layout, based on each item's natural alignment.
+- `OCCURS ... DEPENDING ON` capture (`occurs_depending_on`), with layouts still using the maximum occurs bound.
+- Level 88 condition names modeled on their item (`condition_names` with parsed VALUE lists) instead of being silently skipped.
+- Level 66 RENAMES modeled as an overlay span over the renamed items (`renames_thru`), excluded from record-length growth.
+- Free-format copybook support: `>>` compiler directives, `*>` floating comments, free continuation lines, and declarations starting before column 8.
+- Config-driven copybook resolution: `peacobol.json` "copybooks" directories are honored (sanitized to beneath-root, non-symlink paths) by `resolve_copybook()` and by assurance field layouts/graphs, with project-wide matching as fallback.
+
+### Changed
+
+- Version advanced from 1.4.0 to 1.5.0.
+
 ## 1.4.0 — Compatibility & Headless Core
 
 ### Added

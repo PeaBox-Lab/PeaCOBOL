@@ -1,3 +1,27 @@
+# PeaCOBOL 1.5.0 Release Notes
+
+## Release theme
+
+**Parser Depth**
+
+This release deepens the COBOL copybook parser — the accuracy ceiling identified by the 1.4.0 audit — with group USAGE inheritance, SYNC alignment, OCCURS DEPENDING ON, level 66/88 modeling, free-format support, and config-driven copybook resolution.
+
+## Delivered
+
+- Group-level USAGE inheritance and SYNC/SYNCHRONIZED slack-byte layout in copybooks.
+- OCCURS DEPENDING ON dependent-object capture.
+- Level 88 condition names (with VALUE lists) and level 66 RENAMES overlay spans.
+- Free-format copybooks: `>>` directives, `*>` floating comments, free continuations, pre-column-8 declarations.
+- `copybook_search_dirs()` / `resolve_copybook()`: peacobol.json "copybooks" directories (beneath-root, non-symlink) drive assurance layouts and copy-graph resolution.
+
+## Validation summary
+
+- The full automated test suite passes on Python 3.10, 3.11, and 3.12, including the new 1.5.0 parser-depth tests.
+
+## Boundary
+
+No network connection, no job submission, and no public-key release signing is performed. Signing uses a local environment-held HMAC key.
+
 # PeaCOBOL 1.4.0 Release Notes
 
 ## Release theme

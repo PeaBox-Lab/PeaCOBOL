@@ -15,6 +15,12 @@
 \- `--no-audit` is an explicit operator escape hatch and should be disabled by organizational wrappers in regulated environments.
 \- The loopback UI has no user authentication and must not be exposed through port forwarding or a shared bind.
 \- Text and data parsers require additional fuzzing before handling hostile inputs at scale.
+## 1.5.0 parser-depth controls
+
+- Free-format acceptance (`>>` directives, `*>` floating comments, free continuations) widens the accepted *grammar*, not the trust surface: the same file-size, file-count, symlink, and read bounds apply to every parsed line.
+- Copybook directories from `peacobol.json` are sanitized before use: entries must resolve beneath the project root, must not be symlinks, and must be directories; malformed configs fall back to project-wide resolution.
+- Level 66 RENAMES and level 88 condition names are modeled as data on the layout tree; neither executes anything nor extends record length beyond the renamed span.
+
 ## 1.4.0 compatibility and headless-core controls
 
 - Every module parses under the Python 3.10 grammar (enforced by an automated test), so the declared `requires-python >= 3.10` floor is trustworthy on 3.10, 3.11, and 3.12+.

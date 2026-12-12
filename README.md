@@ -1,6 +1,6 @@
-# PeaCOBOL 1.4.0
+# PeaCOBOL 1.5.0
 
-PeaCOBOL is a local-first COBOL data, development, diagnostics, assurance, testing, and enterprise-inventory toolkit. Version 1.4.0 is the **Compatibility & Headless Core** release: verified Python 3.10–3.12 support, Tkinter-free CLI/core imports, and `python -m peacobol` dispatch.
+PeaCOBOL is a local-first COBOL data, development, diagnostics, assurance, testing, and enterprise-inventory toolkit. Version 1.5.0 is the **Parser Depth** release: group USAGE inheritance, SYNC alignment, OCCURS DEPENDING ON, level 66/88 modeling, free-format copybooks, and config-driven copybook resolution.
 
 ## Easy start
 
@@ -83,13 +83,13 @@ The allow-list format is:
 }
 ```
 
-PeaCOBOL 1.4.0 only creates a **dry-run plan**. It does not perform a network request or submit a job.
+PeaCOBOL 1.5.0 only creates a **dry-run plan**. It does not perform a network request or submit a job.
 
 Create supply-chain evidence:
 
 ```bash
 peacobol sbom . -o sbom.json
-peacobol attest PeaCOBOL-1.4.0.zip -o attestation.json
+peacobol attest PeaCOBOL-1.5.0.zip -o attestation.json
 peacobol immutable-export reports/evidence.json sbom.json attestation.json -o evidence.tar.gz
 peacobol retention-plan reports --days 90 -o retention-plan.json
 ```

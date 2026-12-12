@@ -5,6 +5,6 @@ project scaffolding, GUI/server titles, signed-release identifiers)
 reads the version from here instead of duplicating a literal.
 """
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 __all__ = ["__version__"]

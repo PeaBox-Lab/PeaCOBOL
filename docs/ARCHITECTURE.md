@@ -1,6 +1,6 @@
 # Architecture
 
-PeaCOBOL 1.4.0 (Compatibility & Headless Core) keeps the offline enterprise and supply-chain layer, and makes the core package import-safe on headless systems: the version lives in `peacobol/_version.py`, GUI exports load lazily via module `__getattr__`, and `python -m peacobol <command>` dispatches to the CLI while a bare invocation launches the GUI. The layers are:
+PeaCOBOL 1.5.0 (Parser Depth) keeps the offline enterprise and supply-chain layer and the headless core from 1.4.0 (single-source version in `peacobol/_version.py`, lazy GUI exports, `python -m peacobol <command>` CLI dispatch), and deepens the copybook parser: group USAGE inheritance, SYNC slack alignment, OCCURS DEPENDING ON, level 66 RENAMES and 88 condition names, free-format input, and copybook resolution through the configured `copybooks` directories in `peacobol.json`. The layers are:
 
 1. **Db2 compatibility engine** compares local DDL columns with computed COBOL field representation.
 2. **Resource inventory engine** extracts Db2 object references, CICS commands/resources, and MQ API calls with locations.

@@ -4,7 +4,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from .copybook import parse_copybook
-from .core import Finding, SOURCE_SUFFIXES, _safe_files, scan_project
+from .core import Finding, SOURCE_SUFFIXES, _safe_files, copybook_search_dirs, scan_project
 from .rulesintegrity import rules_manifest
 PROGRAM_ID_RE = re.compile(r"\bPROGRAM-ID\.?\s+([A-Z0-9-]+)", re.I)
 COPY_RE = re.compile(r"\bCOPY\s+([A-Z0-9_-]+)", re.I)
@@ -41,7 +41,12 @@ def _field_layouts(root: Path) -> dict[str, list[dict[str, int]]]:
                 for count in range(1, len(parts)):
                     aliases.setdefault(" OF ".join(parts[:count]), []).append((canonical, value))
             visit(field.children, [*ancestors, field.name])
-    for path in _safe_files(root, {".cpy"}):
+    configured = copybook_search_dirs(root)
+    if configured:
+        copybook_paths = [path for base in configured for path in _safe_files(base, {".cpy"})]
+    else:
+        copybook_paths = _safe_files(root, {".cpy"})
+    for path in copybook_paths:
         visit(parse_copybook(path), [])
     for alias, definitions in aliases.items():
         canonical_names = {name for name, _ in definitions}
@@ -65,7 +70,13 @@ def _program_graph(root: Path, programs: list[Path]) -> dict[str, Any]:
     return {"nodes": [{"id": identities[path], "file": path.relative_to(root).as_posix()} for path in programs], "edges": edges}
 def _copy_graph(root: Path, files: list[Path]) -> dict[str, Any]:
     copybooks = [path for path in files if path.suffix.lower() == ".cpy"]
-    by_name = {path.stem.upper(): path.relative_to(root).as_posix() for path in copybooks}
+    rank = {str(directory): index for index, directory in enumerate(copybook_search_dirs(root))}
+    def _priority(path: Path):
+        key = rank.get(str(path.parent.resolve()))
+        return (0, key, "") if key is not None else (1, 0, path.as_posix())
+    by_name: dict[str, str] = {}
+    for path in sorted(copybooks, key=_priority):
+        by_name.setdefault(path.stem.upper(), path.relative_to(root).as_posix())
     edges = []
     for path in files:
         rel = path.relative_to(root).as_posix()

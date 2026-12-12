@@ -45,6 +45,54 @@ def _safe_files(root: Path, suffixes: set[str] | None = None) -> list[Path]:
         if len(files) > MAX_PROJECT_FILES:
             raise ValueError(f"Project exceeds {MAX_PROJECT_FILES} files")
     return sorted(files, key=lambda p: p.relative_to(root).as_posix())
+def copybook_search_dirs(root: Path) -> list[Path]:
+    """Configured copybook directories (peacobol.json "copybooks") beneath root.
+
+    Entries that are symlinks, escape the project root, or are not
+    directories are ignored, so a hostile config cannot widen the
+    search surface.
+    """
+    root = root.resolve()
+    config_path = root / "peacobol.json"
+    if not config_path.is_file():
+        return []
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    entries = config.get("copybooks") if isinstance(config, dict) else None
+    if not isinstance(entries, list):
+        return []
+    dirs: list[Path] = []
+    for entry in entries:
+        if not isinstance(entry, str) or not entry:
+            continue
+        candidate = root / entry
+        if candidate.is_symlink():
+            continue
+        resolved = candidate.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            continue
+        if resolved.is_dir() and resolved not in dirs:
+            dirs.append(resolved)
+    return dirs
+
+def resolve_copybook(root: Path, name: str) -> Path | None:
+    """Resolve a COPY name to a file, preferring configured copybook dirs."""
+    root = root.resolve()
+    stem = Path(name).stem.upper()
+    configured = copybook_search_dirs(root)
+    for base in configured:
+        for path in sorted(_safe_files(base, {".cpy"})):
+            if path.stem.upper() == stem:
+                return path
+    for path in sorted(_safe_files(root, {".cpy"})):
+        if path.stem.upper() == stem:
+            return path
+    return None
+
 def scan_project(root: Path) -> dict:
     root = root.resolve()
     files = _safe_files(root, SOURCE_SUFFIXES)
@@ -233,4 +281,4 @@ def evidence(root: Path, report: dict | None = None, exclude: Iterable[Path] = (
     }
     payload["manifest_hash"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     return payload
-__all__ = ["Field", "parse_copybook", "picture_digits", "storage_length", "record_length", "scan_project", "create_project", "doctor", "build", "evidence"]
+__all__ = ["Field", "parse_copybook", "picture_digits", "storage_length", "record_length", "scan_project", "create_project", "doctor", "build", "evidence", "copybook_search_dirs", "resolve_copybook"]
