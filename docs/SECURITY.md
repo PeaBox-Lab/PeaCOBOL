@@ -15,6 +15,12 @@
 \- `--no-audit` is an explicit operator escape hatch and should be disabled by organizational wrappers in regulated environments.
 \- The loopback UI has no user authentication and must not be exposed through port forwarding or a shared bind.
 \- Text and data parsers require additional fuzzing before handling hostile inputs at scale.
+## 1.6.0 assurance-depth controls
+
+- Inter-procedural taint seeds callees only through resolved CALL targets with caller-side taint snapshots; unresolved/dynamic targets propagate nothing automatically (they remain PC401/PC503 signals in the caller).
+- Findings baselines are plain fingerprint lists (rule + file + message hashes): they contain no source content, are written atomically, and `--baseline`/`--baseline-out` are mutually exclusive. Line numbers are deliberately excluded so unrelated edits do not churn the baseline; identical rule/file/message findings share a fingerprint.
+- The scan cache (`.peacobol/scan-cache.json`) is keyed by content SHA-256 plus the rules-manifest hash, is written under the audit inter-process lock via atomic replace, and is ignored entirely when corrupt, symlinked, or schema-mismatched. It sits in the already-excluded `.peacobol` directory and never alters scan output.
+
 ## 1.5.0 parser-depth controls
 
 - Free-format acceptance (`>>` directives, `*>` floating comments, free continuations) widens the accepted *grammar*, not the trust surface: the same file-size, file-count, symlink, and read bounds apply to every parsed line.

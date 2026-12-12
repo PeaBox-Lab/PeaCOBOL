@@ -1,6 +1,11 @@
 from __future__ import annotations
+import hashlib
+import json
 from typing import Any
 LEVELS = {"critical": "error", "high": "error", "medium": "warning", "low": "note"}
+def _fingerprint(finding: dict[str, Any]) -> str:
+    payload = {"rule": finding.get("rule", ""), "file": finding.get("file", ""), "message": finding.get("message", "")}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
 def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
     findings = report.get("findings", [])
     rules: dict[str, dict[str, Any]] = {}
@@ -19,6 +24,7 @@ def to_sarif(report: dict[str, Any]) -> dict[str, Any]:
             "level": LEVELS.get(finding["severity"], "warning"),
             "message": {"text": finding["message"]},
             "locations": [{"physicalLocation": {"artifactLocation": {"uri": finding["file"]}, "region": {"startLine": finding["line"]}}}],
+            "partialFingerprints": {"peacobolFindingSha256": _fingerprint(finding)},
             "properties": {"severity": finding["severity"], "remediation": finding["remediation"]},
         })
     return {

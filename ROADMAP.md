@@ -84,13 +84,15 @@
 - Copybook resolution through project configuration (`peacobol.json` "copybooks" directories, sanitized beneath-root/non-symlink) for assurance layouts and graphs, with project-wide fallback.
 - Still open from this theme: IBM Enterprise COBOL dialect golden fixtures and a parser fuzz corpus (carried into 1.6–1.8).
 
----
+## Delivered: 1.6.0 — Assurance Depth
+- Inter-procedural taint: external input propagates across resolved CALL edges (fixpoint, transitive) into callees via entry-taint seeding, with `tainted-call` flows and an `interprocedural` report summary.
+- `PERFORM ... THRU/THROUGH` ranges with `perform-thru` control edges and per-paragraph ACCEPT taint summaries applied at PERFORM sites.
+- `EVALUATE` tracked as conditional scope alongside nested `IF`, reducing taint-kill false negatives.
+- Findings baseline/diff mode (`assure --baseline` / `--baseline-out`): fingerprint persistence, known/new annotation, severity gate on new findings only.
+- SARIF fidelity: `partialFingerprints.peacobolFindingSha256` per result, stable across runs.
+- Incremental scans: persistent content-hash cache (`.peacobol/scan-cache.json`) keyed by file SHA-256 and rules-manifest hash; corrupt/symlinked caches ignored, reports byte-identical.
 
-## Planned: 1.6.0 — Assurance Depth
-- Inter-procedural taint: propagate external-input taint across `PERFORM THRU`, sections, and called programs using the existing call/control graphs.
-- More precise conditional-scope tracking (nested `IF`/`EVALUATE`) to cut assurance false positives.
-- SARIF fidelity improvements (partial fingerprints, suppressions) and baseline/diff mode for findings (`assure --baseline`).
-- Performance: incremental scans with a content-hash cache so large estates re-analyze in seconds, not minutes.
+---
 
 ## Planned: 1.7.0 — Enterprise Evidence & Signing
 - Public-key release signing as an alternative to shared-secret HMAC (e.g. Ed25519 via a vetted stdlib-compatible approach, behind an explicit dependency decision), with key-ID-bearing envelopes.

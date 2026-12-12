@@ -1,4 +1,6 @@
 from __future__ import annotations
+import hashlib
+import json
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -10,7 +12,7 @@ PROGRAM_ID_RE = re.compile(r"\bPROGRAM-ID\.?\s+([A-Z0-9-]+)", re.I)
 COPY_RE = re.compile(r"\bCOPY\s+([A-Z0-9_-]+)", re.I)
 CALL_RE = re.compile(r"\bCALL\s+['\"]([^'\"]+)['\"]", re.I)
 PARAGRAPH_RE = re.compile(r"^\s*([A-Z0-9-]+)\.\s*$", re.I)
-PERFORM_RE = re.compile(r"\bPERFORM\s+([A-Z0-9-]+)", re.I)
+PERFORM_RE = re.compile(r"\bPERFORM\s+([A-Z0-9-]+)(?:\s+(?:THRU|THROUGH)\s+([A-Z0-9-]+))?", re.I)
 GOTO_RE = re.compile(r"\bGO\s+TO\b", re.I)
 IDENT_RE = re.compile(r"\b[A-Z][A-Z0-9-]{1,}\b", re.I)
 SUBSCRIPT_RE = re.compile(r"\b([A-Z][A-Z0-9-]*)\s*\(([^)]+)\)", re.I)
@@ -20,6 +22,29 @@ ACCEPT_RE = re.compile(r"\bACCEPT\s+(.+?)(?:\s+FROM\b|$)", re.I)
 WRITE_RE = re.compile(r"\b(?:MOVE\s+.+?\s+TO|COMPUTE|ADD\s+.+?\s+TO|SUBTRACT\s+.+?\s+FROM|MULTIPLY\s+.+?\s+BY|DIVIDE\s+.+?\s+INTO|ACCEPT)\s+([A-Z][A-Z0-9-]*)", re.I)
 KEYWORDS = {"MOVE", "TO", "FROM", "BY", "INTO", "GIVING", "COMPUTE", "ADD", "SUBTRACT", "MULTIPLY", "DIVIDE", "CALL", "PERFORM", "GO", "IF", "ELSE", "END-IF", "DISPLAY", "ACCEPT", "READ", "WRITE", "REWRITE", "DELETE", "OPEN", "CLOSE", "STOP", "RUN", "GOBACK", "VALUE", "ZERO", "ZEROS", "SPACE", "SPACES", "OF", "IN", "ROUNDED"}
 SEVERITY_RANK = {"none": -1, "critical": 0, "high": 1, "medium": 2, "low": 3}
+def finding_fingerprint(finding: dict[str, Any]) -> str:
+    payload = {"rule": finding.get("rule", ""), "file": finding.get("file", ""), "message": finding.get("message", "")}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+def apply_baseline(report: dict[str, Any], baseline_fingerprints: set[str]) -> dict[str, Any]:
+    threshold = report.get("gate", {}).get("threshold", "none")
+    known = 0
+    blocked_new = 0
+    findings = report.get("findings", [])
+    for finding in findings:
+        fingerprint = finding_fingerprint(finding)
+        finding["fingerprint"] = fingerprint
+        if fingerprint in baseline_fingerprints:
+            finding["baseline_status"] = "known"
+            known += 1
+        else:
+            finding["baseline_status"] = "new"
+            if threshold != "none" and SEVERITY_RANK.get(finding.get("severity", ""), 99) <= SEVERITY_RANK[threshold]:
+                blocked_new += 1
+    report["baseline"] = {"known": known, "new": len(findings) - known, "blocked_new": blocked_new}
+    if "gate" in report:
+        report["gate"] = {**report["gate"], "blocked_findings": blocked_new, "baseline_known": known}
+    report["ok"] = blocked_new == 0
+    return report
 def _code_lines(path: Path) -> list[tuple[int, str]]:
     result = []
     for number, raw in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
@@ -116,24 +141,46 @@ def _goto_targets(code: str) -> tuple[list[str], bool]:
     parts = re.split(r"\s+DEPENDING\s+ON\s+", tail, maxsplit=1, flags=re.I)
     targets = [name.upper() for name in IDENT_RE.findall(parts[0]) if name.upper() not in KEYWORDS]
     return targets, len(parts) == 2
-def _access_and_flow(root: Path, programs: list[Path], layouts: dict[str, list[dict[str, int]]]) -> tuple[list[dict], list[dict], list[dict], list[Finding]]:
+def _access_and_flow(root: Path, programs: list[Path], layouts: dict[str, list[dict[str, int]]], initial_taint: dict[Path, set[str]] | None = None) -> tuple[list[dict], list[dict], list[dict], list[Finding], list[dict]]:
     access: list[dict] = []
     controls: list[dict] = []
     flows: list[dict] = []
     findings: list[Finding] = []
+    callsites: list[dict] = []
+    identities: dict[Path, str] = {}
+    for path in programs:
+        match = PROGRAM_ID_RE.search(path.read_text(encoding="utf-8", errors="replace"))
+        identities[path] = (match.group(1) if match else path.stem).upper()
     for path in programs:
         rel = path.relative_to(root).as_posix()
         paragraph = "ENTRY"
         prior_paragraph: str | None = None
         paragraph_terminated = False
         conditional_depth = 0
-        tainted: set[str] = set()
+        evaluate_depth = 0
+        tainted: set[str] = set((initial_taint or {}).get(path, set()))
+        paragraph_order: list[str] = []
+        paragraph_accepts: dict[str, set[str]] = {}
+        summary_paragraph = "ENTRY"
+        for _number, summary_code in _code_lines(path):
+            summary_match = PARAGRAPH_RE.match(summary_code)
+            if summary_match:
+                summary_paragraph = summary_match.group(1).upper()
+                if summary_paragraph not in paragraph_order:
+                    paragraph_order.append(summary_paragraph)
+            summary_accept = ACCEPT_RE.search(summary_code)
+            if summary_accept:
+                accepted_refs, _indexes = _data_references(summary_accept.group(1))
+                if accepted_refs:
+                    paragraph_accepts.setdefault(summary_paragraph, set()).add(accepted_refs[0])
         for number, code in _code_lines(path):
             upper = code.upper()
             stripped = upper.strip()
             if re.match(r"^IF\b", stripped):
                 conditional_depth += 1
-            conditional_assignment = conditional_depth > 0
+            if re.match(r"^EVALUATE\b", stripped):
+                evaluate_depth += 1
+            conditional_assignment = conditional_depth > 0 or evaluate_depth > 0
             para_match = PARAGRAPH_RE.match(code)
             if para_match:
                 current = para_match.group(1).upper()
@@ -143,9 +190,24 @@ def _access_and_flow(root: Path, programs: list[Path], layouts: dict[str, list[d
                 paragraph = current
                 paragraph_terminated = False
                 conditional_depth = 0
+                evaluate_depth = 0
                 continue
-            for target in PERFORM_RE.findall(code):
-                controls.append({"file": rel, "from": paragraph, "to": target.upper(), "type": "perform", "line": number})
+            for target, thru in PERFORM_RE.findall(code):
+                target_name = target.upper()
+                controls.append({"file": rel, "from": paragraph, "to": target_name, "type": "perform", "line": number})
+                performed = [target_name]
+                if thru:
+                    thru_name = thru.upper()
+                    controls.append({"file": rel, "from": paragraph, "to": thru_name, "type": "perform-thru", "line": number})
+                    if target_name in paragraph_order and thru_name in paragraph_order:
+                        start_index = paragraph_order.index(target_name)
+                        end_index = paragraph_order.index(thru_name)
+                        low, high = min(start_index, end_index), max(start_index, end_index)
+                        performed = paragraph_order[low:high + 1]
+                    else:
+                        performed = [target_name, thru_name]
+                for performed_name in performed:
+                    tainted |= paragraph_accepts.get(performed_name, set())
             goto_targets, computed_goto = _goto_targets(code)
             for target in goto_targets:
                 controls.append({"file": rel, "from": paragraph, "to": target, "type": "computed-goto" if computed_goto else "goto", "line": number})
@@ -212,6 +274,13 @@ def _access_and_flow(root: Path, programs: list[Path], layouts: dict[str, list[d
                     findings.append(Finding("PC501", "medium", rel, number, f"Subscripted reference {name}({value}) requires a demonstrated bounds check.", "Validate the subscript against the declared OCCURS range before access."))
             if "MOVE CORRESPONDING" in upper:
                 findings.append(Finding("PC504", "medium", rel, number, "MOVE CORRESPONDING can silently change behavior when group fields evolve.", "Use explicit field moves or verify field-level change impact."))
+            call_targets = [value.upper() for value in CALL_RE.findall(code)]
+            if not call_targets:
+                dynamic_call = re.search(r"\bCALL\s+([A-Z][A-Z0-9-]*)", upper)
+                if dynamic_call:
+                    call_targets = [dynamic_call.group(1)]
+            for call_target in call_targets:
+                callsites.append({"file": rel, "line": number, "from_program": identities.get(path, path.stem.upper()), "to_program": call_target, "fields": sorted(tainted)})
             if tainted and ("CALL " in upper or "DIVIDE " in upper):
                 used = sorted(name for name in tainted if re.search(rf"\b{re.escape(name)}\b", upper))
                 if used:
@@ -222,9 +291,12 @@ def _access_and_flow(root: Path, programs: list[Path], layouts: dict[str, list[d
                 paragraph_terminated = True
             if "END-IF" in stripped:
                 conditional_depth = max(0, conditional_depth - 1)
+            if "END-EVALUATE" in stripped:
+                evaluate_depth = max(0, evaluate_depth - 1)
             if stripped.endswith("."):
                 conditional_depth = 0
-    return access, controls, flows, findings
+                evaluate_depth = 0
+    return access, controls, flows, findings, callsites
 def analyze_assurance(root: Path, fail_on: str = "none") -> dict[str, Any]:
     root = root.resolve()
     if fail_on not in SEVERITY_RANK:
@@ -233,7 +305,38 @@ def analyze_assurance(root: Path, fail_on: str = "none") -> dict[str, Any]:
     files = _safe_files(root, SOURCE_SUFFIXES)
     programs = [path for path in files if path.suffix.lower() in {".cbl", ".cob"}]
     layouts = _field_layouts(root)
-    access, control, flows, new_findings = _access_and_flow(root, programs, layouts)
+    access, control, flows, new_findings, callsites = _access_and_flow(root, programs, layouts)
+    program_graph = _program_graph(root, programs)
+    entry_taint: dict[str, set[str]] = {node["id"]: set() for node in program_graph["nodes"]}
+    interprocedural_flows: list[dict] = []
+    seen_call_flows: set[tuple[str, str, str]] = set()
+    changed = True
+    rounds = 0
+    while changed and rounds <= len(callsites):
+        changed = False
+        rounds += 1
+        for call in callsites:
+            target = call["to_program"]
+            if target not in entry_taint:
+                continue
+            fields = set(call["fields"]) | entry_taint.get(call["from_program"], set())
+            gained = fields - entry_taint[target]
+            if gained:
+                entry_taint[target] |= gained
+                changed = True
+                for field in sorted(gained):
+                    key = (call["from_program"], target, field)
+                    if key not in seen_call_flows:
+                        seen_call_flows.add(key)
+                        interprocedural_flows.append({"file": call["file"], "line": call["line"], "from": call["from_program"], "to": target, "field": field, "flow": "tainted-call"})
+    if any(entry_taint.values()):
+        seeds: dict[Path, set[str]] = {}
+        for node in program_graph["nodes"]:
+            seeded = entry_taint.get(node["id"], set())
+            if seeded:
+                seeds[root / node["file"]] = set(seeded)
+        access, control, flows, new_findings, callsites = _access_and_flow(root, programs, layouts, seeds)
+        flows = flows + interprocedural_flows
     findings = list(base["findings"]) + [asdict(item) for item in new_findings]
     counts = {severity: sum(item["severity"] == severity for item in findings) for severity in ("critical", "high", "medium", "low")}
     blocked = [] if fail_on == "none" else [item for item in findings if SEVERITY_RANK[item["severity"]] <= SEVERITY_RANK[fail_on]]
@@ -241,11 +344,12 @@ def analyze_assurance(root: Path, fail_on: str = "none") -> dict[str, Any]:
         "schema": "peacobol-assurance-1",
         "project": root.name,
         "rules_manifest_hash": rules_manifest()["manifest_hash"],
-        "program_graph": _program_graph(root, programs),
+        "program_graph": program_graph,
         "copybook_graph": _copy_graph(root, files),
         "field_access": access,
         "control_flow": control,
         "data_flow": flows,
+        "interprocedural": {"entry_taint": {name: sorted(fields) for name, fields in sorted(entry_taint.items()) if fields}, "callsites": len(callsites)},
         "findings": findings,
         "summary": {"findings": counts, "field_accesses": len(access), "control_edges": len(control), "data_flows": len(flows)},
         "gate": {"threshold": fail_on, "ok": not blocked, "blocked_findings": len(blocked)},

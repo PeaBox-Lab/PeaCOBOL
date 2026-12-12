@@ -1,3 +1,28 @@
+# PeaCOBOL 1.6.0 Release Notes
+
+## Release theme
+
+**Assurance Depth**
+
+This release deepens assurance analysis: taint now flows across PERFORM THRU ranges and resolved CALL boundaries into callees, EVALUATE blocks are tracked as conditional scope, findings baselines let gates fail only on new issues, SARIF results are fingerprint-stable, and scans are incremental via a content-hash cache.
+
+## Delivered
+
+- Inter-procedural taint propagation over the program call graph with callee seeding and `tainted-call` flows.
+- PERFORM THRU control edges and per-paragraph ACCEPT taint summaries applied at PERFORM sites.
+- EVALUATE-aware conditional-scope tracking.
+- `assure --baseline` / `--baseline-out` findings baseline-diff mode with fingerprint annotations.
+- SARIF `partialFingerprints` (peacobolFindingSha256).
+- Persistent content-hash scan cache (`.peacobol/scan-cache.json`); identical scan reports with or without cache hits.
+
+## Validation summary
+
+- The full automated test suite passes on Python 3.10, 3.11, and 3.12, including the new 1.6.0 assurance-depth tests.
+
+## Boundary
+
+No network connection, no job submission, and no public-key release signing is performed. Signing uses a local environment-held HMAC key.
+
 # PeaCOBOL 1.5.0 Release Notes
 
 ## Release theme

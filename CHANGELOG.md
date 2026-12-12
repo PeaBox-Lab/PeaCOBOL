@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.0 — Assurance Depth
+
+### Added
+
+- Inter-procedural taint: external input accepted in a caller is propagated along resolved CALL edges (fixpoint over callsites, including transitive chains) and seeded into callees, so sensitive use in a subprogram is flagged (PC503) with `tainted-call` data flows and an `interprocedural.entry_taint` summary in the report.
+- `PERFORM ... THRU/THROUGH` ranges: control-flow gains `perform-thru` edges, and ACCEPT taint summaries of performed paragraphs (ranges included) are applied at the PERFORM site.
+- `EVALUATE` blocks count as conditional scope, so conditional overwrites inside `WHEN` arms no longer kill taint.
+- Findings baseline/diff: `peacobol assure --baseline-out <file>` persists finding fingerprints (rule + file + message); `--baseline <file>` annotates findings `known`/`new`, and the severity gate evaluates new findings only. `finding_fingerprint()` / `apply_baseline()` are public assurance APIs.
+- SARIF results carry `partialFingerprints.peacobolFindingSha256` matching the baseline fingerprint.
+- Incremental scans: `scan_project()` memoizes per-file analysis in a content-hash cache (`.peacobol/scan-cache.json`, keyed by SHA-256 and the rules manifest hash); corrupt or symlinked caches are ignored and cache failures never fail a scan. Report output is unchanged. `use_cache=False` bypasses it.
+
+### Changed
+
+- Version advanced from 1.5.0 to 1.6.0.
+
 ## 1.5.0 — Parser Depth
 
 ### Added

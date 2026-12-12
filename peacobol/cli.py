@@ -6,7 +6,7 @@ import platform
 import sys
 from pathlib import Path
 from typing import Any
-from .assurance import analyze_assurance
+from .assurance import analyze_assurance, apply_baseline, finding_fingerprint
 from .audit import append_event, verify_log
 from .copybook import parse_copybook, record_length
 from .coverage import import_coverage
@@ -73,7 +73,7 @@ def parser() -> argparse.ArgumentParser:
     x = sub.add_parser("knowledge", help="List or inspect diagnostic knowledge catalogs"); x.add_argument("path", nargs="?", default="."); x.add_argument("--kind", choices=("abend", "file-status")); x.add_argument("--code"); x.add_argument("-o", "--output")
     x = sub.add_parser("diagnose", help="Analyze spool output and correlate source context"); x.add_argument("path", nargs="?", default="."); x.add_argument("spool"); x.add_argument("--context-lines", type=int, default=3); x.add_argument("-o", "--output")
     x = sub.add_parser("failure-bundle", help="Create a deterministic hashed failure bundle"); x.add_argument("path", nargs="?", default="."); x.add_argument("spool"); x.add_argument("--context-lines", type=int, default=3); x.add_argument("-o", "--output", required=True)
-    x = sub.add_parser("assure", help="Build assurance graphs, inventories and findings"); x.add_argument("path", nargs="?", default="."); x.add_argument("--fail-on", choices=("none", "critical", "high", "medium", "low"), default="none"); x.add_argument("--format", choices=("json", "sarif"), default="json"); x.add_argument("-o", "--output")
+    x = sub.add_parser("assure", help="Build assurance graphs, inventories and findings"); x.add_argument("path", nargs="?", default="."); x.add_argument("--fail-on", choices=("none", "critical", "high", "medium", "low"), default="none"); x.add_argument("--format", choices=("json", "sarif"), default="json"); x.add_argument("--baseline"); x.add_argument("--baseline-out"); x.add_argument("-o", "--output")
     x = sub.add_parser("impact", help="Compare two copybook versions field by field"); x.add_argument("before"); x.add_argument("after"); x.add_argument("--fail-on-breaking", action="store_true"); x.add_argument("-o", "--output")
     x = sub.add_parser("test-cases", help="Generate boundary and invalid records from a copybook"); x.add_argument("copybook"); x.add_argument("--encoding", choices=("ascii", "utf-8", "cp037", "cp500"), default="ascii"); x.add_argument("--byteorder", choices=("big", "little"), default="big"); x.add_argument("--unsigned", action="store_true"); x.add_argument("--cobol-check-program"); x.add_argument("-o", "--output")
     x = sub.add_parser("golden", help="Compare actual and expected binary outputs"); x.add_argument("actual"); x.add_argument("expected"); x.add_argument("--fail-on-difference", action="store_true"); x.add_argument("-o", "--output")
@@ -160,6 +160,18 @@ def dispatch(args: argparse.Namespace) -> Any:
         return failure_bundle(Path(args.path), Path(args.spool), args.output, args.context_lines)
     if args.cmd == "assure":
         report = analyze_assurance(Path(args.path), args.fail_on)
+        if getattr(args, "baseline_out", None) and getattr(args, "baseline", None):
+            raise ValueError("--baseline and --baseline-out cannot be combined")
+        if getattr(args, "baseline_out", None):
+            fingerprints = sorted(finding_fingerprint(finding) for finding in report["findings"])
+            _atomic_write(Path(args.baseline_out), json.dumps({"schema": "peacobol-findings-baseline-1", "findings": fingerprints}, indent=2) + "\n")
+            report["baseline"] = {"written": args.baseline_out, "count": len(fingerprints)}
+        elif getattr(args, "baseline", None):
+            data = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+            known = data.get("findings") if isinstance(data, dict) else None
+            if not isinstance(known, list) or not all(isinstance(item, str) for item in known):
+                raise ValueError("Baseline file must contain a findings list of fingerprint strings")
+            apply_baseline(report, set(known))
         return to_sarif(report) if args.format == "sarif" else report
     if args.cmd == "impact":
         report = compare_copybooks(Path(args.before), Path(args.after))

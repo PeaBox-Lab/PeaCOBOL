@@ -93,57 +93,127 @@ def resolve_copybook(root: Path, name: str) -> Path | None:
             return path
     return None
 
-def scan_project(root: Path) -> dict:
+_SCAN_CACHE_SCHEMA = "peacobol-scan-cache-1"
+def _scan_cache_path(root: Path) -> Path:
+    return root / ".peacobol" / "scan-cache.json"
+def _cache_entry_valid(entry, sha256: str) -> bool:
+    return (
+        isinstance(entry, dict)
+        and entry.get("sha256") == sha256
+        and entry.get("kind") in ("program", "copybook")
+        and isinstance(entry.get("calls"), list)
+        and isinstance(entry.get("copies"), list)
+        and isinstance(entry.get("paragraphs"), list)
+        and isinstance(entry.get("findings"), list)
+    )
+def _load_scan_cache(root: Path, manifest_hash: str) -> dict:
+    path = _scan_cache_path(root)
+    try:
+        if path.is_symlink() or not path.is_file():
+            return {}
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("schema") != _SCAN_CACHE_SCHEMA or data.get("rules_manifest_hash") != manifest_hash:
+        return {}
+    files = data.get("files")
+    return files if isinstance(files, dict) else {}
+def _save_scan_cache(root: Path, manifest_hash: str, files: dict) -> None:
+    # The cache is an optimization only: any failure (symlinks, locks,
+    # permissions) silently skips saving and never fails a scan.
+    try:
+        from .audit import _exclusive_lock, _reject_symlink_components
+        dotdir = root / ".peacobol"
+        if dotdir.is_symlink():
+            return
+        dotdir.mkdir(parents=True, exist_ok=True)
+        _reject_symlink_components(dotdir)
+        path = _scan_cache_path(root)
+        payload = {"schema": _SCAN_CACHE_SCHEMA, "rules_manifest_hash": manifest_hash, "files": files}
+        rendered = json.dumps(payload, sort_keys=True, ensure_ascii=False) + "\n"
+        with _exclusive_lock(path):
+            temp = path.with_name(path.name + ".tmp")
+            temp.write_text(rendered, encoding="utf-8", newline="\n")
+            temp.replace(path)
+    except Exception:
+        pass
+def _analyze_source_file(path: Path, rel: str, text: str) -> dict:
+    calls: list[dict] = []
+    copies: list[dict] = []
+    paragraphs: list[dict] = []
+    findings: list[dict] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        code = line[6:] if len(line) >= 7 and line[:6].strip().isdigit() else line
+        if len(line) >= 7 and line[6] in ("*", "/"):
+            continue
+        upper = code.upper()
+        calls.extend({"from": rel, "to": value.upper(), "line": number} for value in CALL_RE.findall(code))
+        copies.extend({"from": rel, "copybook": value.upper(), "line": number} for value in COPY_RE.findall(code))
+        paragraph = PARA_RE.match(code)
+        if paragraph:
+            paragraphs.append({"file": rel, "name": paragraph.group(1).upper(), "line": number})
+        if re.search(r"\bGO\s+TO\b", upper):
+            findings.append(asdict(Finding("PC001", "high", rel, number, "GO TO reduces control-flow assurance.", "Use scoped PERFORM and explicit terminators.")))
+        if "STOP RUN" in upper:
+            findings.append(asdict(Finding("PC002", "medium", rel, number, "STOP RUN can terminate a calling runtime.", "Prefer GOBACK for reusable programs.")))
+        if re.search(r"\b(READ|WRITE|REWRITE|DELETE|OPEN|CLOSE)\b", upper) and not any(x in upper for x in ("FILE STATUS", "INVALID KEY", "AT END")):
+            findings.append(asdict(Finding("PC101", "medium", rel, number, "I/O statement may lack local status handling.", "Define FILE STATUS and verify it after the operation.")))
+        if "DIVIDE" in upper and "ON SIZE ERROR" not in upper:
+            findings.append(asdict(Finding("PC201", "high", rel, number, "DIVIDE lacks ON SIZE ERROR handling.", "Add ON SIZE ERROR and validate a non-zero divisor.")))
+        if re.search(r"\bACCEPT\b", upper):
+            findings.append(asdict(Finding("PC301", "low", rel, number, "External input is accepted.", "Validate type, range, length and encoding before use.")))
+        if re.search(r"\bCALL\s+[A-Z0-9-]+\b", upper) and not CALL_RE.search(code):
+            findings.append(asdict(Finding("PC401", "medium", rel, number, "Dynamic CALL target requires runtime control.", "Allow-list dynamic targets and record the resolved module.")))
+    return {
+        "kind": "copybook" if path.suffix.lower() == ".cpy" else "program",
+        "calls": calls,
+        "copies": copies,
+        "paragraphs": paragraphs,
+        "findings": findings,
+    }
+def scan_project(root: Path, use_cache: bool = True) -> dict:
     root = root.resolve()
     files = _safe_files(root, SOURCE_SUFFIXES)
+    manifest_hash = rules_manifest()["manifest_hash"]
+    cache = _load_scan_cache(root, manifest_hash) if use_cache else {}
+    fresh_cache: dict[str, dict] = {}
     programs: list[str] = []
     copybooks: list[str] = []
     calls: list[dict] = []
     copies: list[dict] = []
     paragraphs: list[dict] = []
-    findings: list[Finding] = []
+    findings: list[dict] = []
     for path in files:
         rel = path.relative_to(root).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")
-        lines = text.splitlines()
-        (copybooks if path.suffix.lower() == ".cpy" else programs).append(rel)
-        for number, line in enumerate(lines, 1):
-            code = line[6:] if len(line) >= 7 and line[:6].strip().isdigit() else line
-            if len(line) >= 7 and line[6] in ("*", "/"):
-                continue
-            upper = code.upper()
-            calls.extend({"from": rel, "to": value.upper(), "line": number} for value in CALL_RE.findall(code))
-            copies.extend({"from": rel, "copybook": value.upper(), "line": number} for value in COPY_RE.findall(code))
-            paragraph = PARA_RE.match(code)
-            if paragraph:
-                paragraphs.append({"file": rel, "name": paragraph.group(1).upper(), "line": number})
-            if re.search(r"\bGO\s+TO\b", upper):
-                findings.append(Finding("PC001", "high", rel, number, "GO TO reduces control-flow assurance.", "Use scoped PERFORM and explicit terminators."))
-            if "STOP RUN" in upper:
-                findings.append(Finding("PC002", "medium", rel, number, "STOP RUN can terminate a calling runtime.", "Prefer GOBACK for reusable programs."))
-            if re.search(r"\b(READ|WRITE|REWRITE|DELETE|OPEN|CLOSE)\b", upper) and not any(x in upper for x in ("FILE STATUS", "INVALID KEY", "AT END")):
-                findings.append(Finding("PC101", "medium", rel, number, "I/O statement may lack local status handling.", "Define FILE STATUS and verify it after the operation."))
-            if "DIVIDE" in upper and "ON SIZE ERROR" not in upper:
-                findings.append(Finding("PC201", "high", rel, number, "DIVIDE lacks ON SIZE ERROR handling.", "Add ON SIZE ERROR and validate a non-zero divisor."))
-            if re.search(r"\bACCEPT\b", upper):
-                findings.append(Finding("PC301", "low", rel, number, "External input is accepted.", "Validate type, range, length and encoding before use."))
-            if re.search(r"\bCALL\s+[A-Z0-9-]+\b", upper) and not CALL_RE.search(code):
-                findings.append(Finding("PC401", "medium", rel, number, "Dynamic CALL target requires runtime control.", "Allow-list dynamic targets and record the resolved module."))
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        entry = cache.get(rel)
+        if not _cache_entry_valid(entry, digest):
+            entry = _analyze_source_file(path, rel, data.decode("utf-8", errors="replace"))
+            entry = {**entry, "sha256": digest, "bytes": len(data)}
+        fresh_cache[rel] = entry
+        (copybooks if entry["kind"] == "copybook" else programs).append(rel)
+        calls.extend(entry["calls"])
+        copies.extend(entry["copies"])
+        paragraphs.extend(entry["paragraphs"])
+        findings.extend(entry["findings"])
+    if use_cache and fresh_cache != cache:
+        _save_scan_cache(root, manifest_hash, fresh_cache)
     return {
         "schema": "peacobol-scan-3",
         "project": root.name,
-        "rules_manifest_hash": rules_manifest()["manifest_hash"],
+        "rules_manifest_hash": manifest_hash,
         "programs": programs,
         "copybooks": copybooks,
         "calls": calls,
         "copy_references": copies,
         "paragraphs": paragraphs,
-        "findings": [asdict(item) for item in findings],
+        "findings": findings,
         "summary": {
             "programs": len(programs),
             "copybooks": len(copybooks),
             "calls": len(calls),
-            "findings": {severity: sum(x.severity == severity for x in findings) for severity in ("critical", "high", "medium", "low")},
+            "findings": {severity: sum(x["severity"] == severity for x in findings) for severity in ("critical", "high", "medium", "low")},
         },
     }
 def create_project(path: Path, name: str) -> dict:
